@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // HTTP sidecar exposing recipe→MC-draft conversion for rewe-cart.
-// Needs env: OPENAI_API_KEY, MC_COOKIE, MC_LOCALE (defaults: model glm-5.3-flash
-// + effort high + base https://ollama.com/v1 are baked into the fork).
+// Needs env: CLAUDE_CODE_OAUTH_TOKEN, MC_COOKIE, MC_LOCALE. LLM calls go through
+// claude-shim.mjs (OPENAI_BASE_URL=http://127.0.0.1:8201/v1) to the claude CLI.
 import process from "node:process";
 import { createServer } from "node:http";
 import { writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { startClaudeShim } from "./claude-shim.mjs";
 import { importRecipe, MonsieurCuisineAdapter, MonsieurCuisineSmartClient, RecipePageRetriever, transcribeRecipePhotos } from "../dist/index.js";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -129,7 +130,7 @@ function readBody(req, res, cb) {
 const server = createServer((req, res) => {
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, cookie: Boolean(process.env.MC_COOKIE), key: Boolean(process.env.OPENAI_API_KEY) }));
+    res.end(JSON.stringify({ ok: true, cookie: Boolean(process.env.MC_COOKIE), key: Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN) }));
     return;
   }
   if (req.method === "POST" && req.url === "/bookmark") {
@@ -250,6 +251,8 @@ server.on("connection", (socket) => {
   });
 });
 
+if (process.env.OPENAI_BASE_URL?.startsWith("http://127.0.0.1:")) startClaudeShim(Number(new URL(process.env.OPENAI_BASE_URL).port));
+
 server.listen(PORT, () => {
-  console.log(`[mc-convert] listening on :${PORT} cookie=${Boolean(process.env.MC_COOKIE)} key=${Boolean(process.env.OPENAI_API_KEY)} locale=${LOCALE}`);
+  console.log(`[mc-convert] listening on :${PORT} cookie=${Boolean(process.env.MC_COOKIE)} key=${Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN)} locale=${LOCALE}`);
 });
